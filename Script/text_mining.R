@@ -8,6 +8,7 @@ library(ggraph)
 library(seededlda)
 library(LDAvis)
 library(reshape2)
+library(RColorBrewer)
 
 # term frequency and keyness analysis ==========================================
 term_freq <- as.data.frame(textstat_frequency(corpus_food$dfm))
@@ -18,7 +19,7 @@ head(term_freq)  # View the top terms by frequency
 textplot_wordcloud(corpus_food$dfm, 
                    min_count = 40, 
                    max_words = 100, 
-                   color = brewer.pal(11, "Dark2"),
+                   color = brewer.pal(8, "Dark2"),
                    min_size = 1,  
                    max_size = 2.5)
 
@@ -42,6 +43,10 @@ textplot_keyness(keyness_result)
 # term over time plot ==========================================================
 plot_term_over_time <- function(dfm_corpus, keyword) {
   
+  if (!keyword %in% featnames(dfm_corpus)) {
+    stop("'", keyword, "' does not occur in the corpus.")
+  }
+  
   # Ensure the date column is in proper datetime format
   docvars(dfm_corpus, "date") <- as.POSIXct(docvars(dfm_corpus, "date"))
   
@@ -59,8 +64,8 @@ plot_term_over_time <- function(dfm_corpus, keyword) {
   token_freq_df$doc_id <- as.Date(paste0(token_freq_df$doc_id, "-01"), format = "%Y-%m-%d")
   
   ggplot(token_freq_df, aes(x = doc_id, y = as.numeric(!!sym(keyword)), group = 1)) +
-    geom_line(color = "black", size = 0.7) +  
-    geom_smooth(method = "gam", formula = y ~ s(x, bs = "cs"), color = "blue", se = FALSE, size = 0.8) +  # Smoother trend with GAM
+    geom_line(color = "black", linewidth = 0.7) +  
+    geom_smooth(method = "gam", formula = y ~ s(x, bs = "cs"), color = "blue", se = FALSE, linewidth = 0.8) +  # Smoother trend with GAM
     xlab("Date") +
     ylab(paste("Frequency of '", keyword, "'", sep = "")) +
     ggtitle(paste("Usage of the token '", keyword, "' over time", sep = "")) +
@@ -84,7 +89,7 @@ dfm_bigrams <- dfm(tokens_bigrams)
 bigram_freq <- textstat_frequency(dfm_bigrams)
 
 # filter top 100 bigrams
-top_bigrams <- bigram_freq[order(-bigram_freq$frequency), ][1:100, ]
+top_bigrams <- head(bigram_freq[order(-bigram_freq$frequency), ], 100)
 
 # create edges for bigram network
 bigram_edges <- data.frame(
@@ -102,12 +107,11 @@ ggraph(bigram_graph, layout = "kk") +
   geom_edge_link(aes(edge_alpha = weight, edge_width = weight), color = "grey", show.legend = FALSE) +
   geom_node_point(color = "skyblue", size = 5) +
   geom_node_text(aes(label = name), repel = TRUE, size = 3) +  
-  theme_void() +
   labs(title = "Bigram Network of Top 100 Most Frequent Word Pairs") +
+  ggraph::theme_graph() +
   theme(
     plot.title = element_text(hjust = 0.5, size = 14, face = "bold")
   ) +
-  ggraph::theme_graph() +
   coord_fixed()  
 
 # find words related to keyterms ===============================================
@@ -150,25 +154,28 @@ dfm_topics <- corpus_food$dfm |>
   dfm_trim(min_termfreq = 0.80, termfreq_type = "quantile",
            max_docfreq = 0.10, docfreq_type = "prop")
 
+# documents left without any term after trimming cannot be modeled
+dfm_topics <- dfm_subset(dfm_topics, ntoken(dfm_topics) > 0)
+
+# UMass coherence (Mimno et al. 2011): for each pair of top terms (w_i ranked
+# above w_j), log((D(w_i, w_j) + 1) / D(w_j)) with D = number of documents.
+# Higher (closer to 0) is better.
 calculate_coherence <- function(model, dfm, top_n = 10) {
   top_terms <- terms(model, top_n)
+  dfm_bin <- dfm_weight(dfm, scheme = "boolean")
   coherence_scores <- numeric(ncol(top_terms))
   
   for (topic_idx in seq_len(ncol(top_terms))) {
     terms_in_topic <- top_terms[, topic_idx]
-    term_combinations <- combn(terms_in_topic, 2)
-    
     score <- 0
-    for (j in seq_len(ncol(term_combinations))) {
-      term1 <- term_combinations[1, j]
-      term2 <- term_combinations[2, j]
-      
-      term1_count <- sum(dfm[, term1])
-      term2_count <- sum(dfm[, term2])
-      co_occurrence <- sum(dfm[, term1] & dfm[, term2])
-      
-      if (co_occurrence > 0) {
-        score <- score + log((co_occurrence + 1) / term1_count)
+    
+    for (i in 2:length(terms_in_topic)) {
+      for (j in 1:(i - 1)) {
+        w_i <- dfm_bin[, terms_in_topic[i]]
+        w_j <- dfm_bin[, terms_in_topic[j]]
+        doc_freq_j <- sum(w_j)
+        co_doc_freq <- sum(as.vector(w_i) * as.vector(w_j))
+        score <- score + log((co_doc_freq + 1) / doc_freq_j)
       }
     }
     coherence_scores[topic_idx] <- score
@@ -218,7 +225,7 @@ ggplot(results, aes(x = k, y = coherence)) +
 
 ### visual comparison of distribution of topics in data_food
 
-# Fit model with the optimal number of topics (k = 10)
+# Fit model with the number of topics chosen from the plots above (k = 10)
 set.seed(2023)
 topics_lda <- textmodel_lda(dfm_topics, k = 10)
 
@@ -231,7 +238,7 @@ topics_document <- topics(topics_lda)
 # Convert topics to data frame with document IDs
 lda_topics_df <- data.frame(id = names(topics_document), topic = topics_document)
 
-# Merge topics with the original dataset (assumes data_food has an 'id' column)
+# Merge topics with the original dataset (document names are the 'id' column)
 merged_topic <- left_join(data_food, lda_topics_df, by = "id")
 
 # Distribution of topics across documents
@@ -254,7 +261,8 @@ ggplot(topic_df, aes(x = "", y = Percentage, fill = Topic)) +
 # interactive visualization =================================================
 
 vis_data <- createJSON(phi = topics_lda$phi, theta = topics_lda$theta, 
-                       doc.length = rowSums(dfm_topics), vocab = colnames(dfm_topics))
+                       doc.length = rowSums(dfm_topics), vocab = colnames(dfm_topics),
+                       term.frequency = colSums(dfm_topics))
 
 serVis(vis_data)
 

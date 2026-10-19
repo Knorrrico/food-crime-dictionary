@@ -16,7 +16,7 @@ source_aggregation <- data_food |>
 
 # top n sources by number of articles
 top_n_sources <- source_aggregation |> 
-  top_n(10, article_count)
+  slice_max(article_count, n = 10)
 
 # plot bar chart of top n sources
 ggplot(top_n_sources, aes(x = reorder(source, -article_count), y = article_count)) +
@@ -33,8 +33,7 @@ data_food <- data_food |>
 # group by year and month
 heatmap_data <- data_food |> 
   group_by(year, month) |> 
-  summarise(article_count = n()) |> 
-  ungroup()
+  summarise(article_count = n(), .groups = "drop")
 
 # plot heatmap, x is month, y is year, fill is count
 ggplot(heatmap_data, aes(x = month, y = year, fill = article_count)) +
@@ -51,9 +50,14 @@ country_article_counts <- data_food |>
 # load world map data
 world <- ne_countries(scale = "medium", returnclass = "sf")
 
-# merge article counts with world map data
+# match countries by ISO code, not by name ("United States" vs. "United States of America")
+country_article_counts <- country_article_counts |> 
+  filter(!is.na(Country), Country != "Other") |> 
+  mutate(iso3 = countrycode(Country, origin = "country.name", destination = "iso3c"))
+
+# merge article counts with world map data (adm0_a3 is also set where iso_a3 is "-99")
 world_with_data <- world |> 
-  left_join(country_article_counts, by = c("name" = "Country"))
+  left_join(country_article_counts, by = c("adm0_a3" = "iso3"))
 
 # plot world map with article counts
 ggplot(world_with_data) +

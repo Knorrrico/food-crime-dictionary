@@ -7,7 +7,10 @@ library(lubridate)
 library(stringr)
 
 # load news articles and reference data =======================================
-data_food <- read_csv("data/foodcrime_articles.csv")
+data_food <- read_csv("data/foodcrime_articles.csv") |> 
+  # the same article is often delivered by several searches
+  distinct(headline, body, .keep_all = TRUE) |> 
+  filter(!is.na(body), body != "")
 data_reference <- read_csv("data/reference.csv")
 
 # select and rename columns in reference data =================================
@@ -36,7 +39,7 @@ clean_and_convert_date <- function(data_frame, date_column = "date") {
     orders = c("ymd HMS", "mdy", "mdy HMS", "ymd", "dmy")
   )
   
-  invalid_dates <- data_frame |> filter(is.na(data_frame[[date_column]]))
+  invalid_dates <- data_frame[is.na(data_frame[[date_column]]), ]
   
   # show rows with invalid dates
   if (nrow(invalid_dates) > 0) {
@@ -45,7 +48,7 @@ clean_and_convert_date <- function(data_frame, date_column = "date") {
   }
   
   # drop rows with invalid dates
-  data_frame <- data_frame |> filter(!is.na(data_frame[[date_column]]))
+  data_frame <- data_frame[!is.na(data_frame[[date_column]]), ]
   
   # format as date class
   data_frame[[date_column]] <- as.Date(data_frame[[date_column]])
@@ -78,7 +81,7 @@ news_sources <- data_food |>
   distinct() |> 
   arrange(source)
 
-news_sources_vector <- unlist(news_sources)
+news_sources_vector <- news_sources$source
 ## writeLines(news_sources_vector, con = "data/news_sources_list.txt")
 
 # include country information to the data ======================================
@@ -141,7 +144,8 @@ corpus_reference <- process_text_data(data_reference, text_field = "body", docid
                                       do_lemmatization = TRUE)
 
 # combine corpora for keyness analysis =========================================
-tokens_combined <- corpus_food$tokens + corpus_reference$tokens
-tokens_combined <- tokens(tokens_combined)
-dfm_combined <- dfm(tokens_combined)
-dfm_grouped <- dfm_group(dfm_combined, groups = docvars(combined_corpus, "group"))
+# one document per corpus ("food", "reference"); rbind aligns the features
+dfm_grouped <- rbind(
+  dfm_group(corpus_food$dfm, groups = group),
+  dfm_group(corpus_reference$dfm, groups = group)
+)

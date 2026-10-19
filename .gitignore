@@ -2,3 +2,16 @@
 .Rhistory
 .RData
 .Ruserdata
+
+# Raw news exports and derived corpora (licensed, not distributed)
+data/rtf/
+data/txt/
+data/foodcrime_articles*.csv
+data/reference.csv
+
+# Generated output
+output/
+
+# OS files
+.DS_Store
+Thumbs.db

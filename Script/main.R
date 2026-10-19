@@ -1,18 +1,23 @@
-# main_script.R
-# calling each of the scripts in sequence
+# main.R - runs the food crime pilot pipeline from the project root
+# (open FoodCrime.Rproj, then source("Script/main.R"))
+
+set.seed(2023)
+
+# The raw news exports are not part of this repository.
+# FALSE: start from data/foodcrime_articles.csv
+# TRUE:  rebuild that file from the RTF exports in data/rtf
+RUN_PARSING <- FALSE
+
+dir.create("output", showWarnings = FALSE)
 
 # Step 1: Parse raw files
-source("parse_files.R")
+if (RUN_PARSING) source("Script/parse_files.R")
 
 # Step 2: Preprocess the CSV data
-source("preprocessing_csv.R")
+source("Script/preprocessing_csv.R")
 
 # Step 3: Perform descriptive analysis
-source("descriptive_analysis.R")
+source("Script/descriptive_analysis.R")
 
-# Step 4: Perform text mining (e.g., topic modeling)
-source("text_mining.R")
-
-# Step 5: Update the food fraud dictionary
-#source("update_dictionary.R")
-
+# Step 4: Perform text mining (keyness, n-grams, topic modeling)
+source("Script/text_mining.R")
