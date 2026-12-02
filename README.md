@@ -3,7 +3,7 @@
 How do you find news about food fraud in a sea of articles? This pilot study builds a
 topic-specific dictionary from newspaper coverage, using keyness, word pairs and topic models in R.
 It laid the groundwork for a larger study of
-[corporate crime in the food industry](https://github.com/Knorrrico/MA_Thesis).
+[corporate crime in the food industry](https://github.com/Knorrrico/food-industry-crime-media).
 
 ![R](https://img.shields.io/badge/R-quanteda%20%7C%20seededlda-276DC3?logo=r&logoColor=white)
 ![License: MIT](https://img.shields.io/badge/license-MIT-green)
